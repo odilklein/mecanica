@@ -23,14 +23,23 @@ run() {
     "$IMG" "$@"
 }
 
+ensure_deps() {
+  if [ ! -d "$SITE/node_modules" ]; then
+    echo "== instalando dependências"
+    run npm install --no-audit --no-fund
+  fi
+}
+
 case "${1:-build}" in
   install)
     run npm install --no-audit --no-fund
     ;;
   content)
+    ensure_deps
     run npm run prepare-content
     ;;
   dev)
+    ensure_deps
     docker run --rm -it \
       --user "$UID_GID" \
       -e HOME=/tmp \
@@ -41,10 +50,7 @@ case "${1:-build}" in
       "$IMG" npm run dev -- --host 0.0.0.0
     ;;
   build)
-    if [ ! -d "$SITE/node_modules" ]; then
-      echo "== instalando dependências"
-      run npm install --no-audit --no-fund
-    fi
+    ensure_deps
     run npm run build
     echo "== build em $SITE/dist"
     ;;
@@ -67,6 +73,7 @@ case "${1:-build}" in
       || { echo; echo "== deploy falhou. Se a sessão do wrangler expirou, rode 'npx wrangler login' (ou exporte CLOUDFLARE_API_TOKEN) e tente de novo."; exit 1; }
     ;;
   preview)
+    ensure_deps
     docker run --rm \
       --user "$UID_GID" \
       -e HOME=/tmp \

@@ -108,6 +108,47 @@ class FipeService
               WHERE b.code = :code ORDER BY m.name'
         );
         $stmt->execute([':code' => $brandCode]);
+        $rows = $stmt->fetchAll();
+        if ($rows) {
+            return $rows;
+        }
+
+        // InfinityFree não tem CLI/cron no plano gratuito. Carrega os modelos
+        // sob demanda e os grava no banco para as próximas consultas.
+        $brandId = $this->brandId($brandCode);
+        if ($brandId === null) {
+            $this->syncBrandsFromApi();
+            $brandId = $this->brandId($brandCode);
+        }
+        if ($brandId === null) {
+            return [];
+        }
+
+        $data = $this->httpJson(
+            $this->baseUrl() . '/carros/marcas/' . rawurlencode($brandCode) . '/modelos'
+        );
+        $models = $data['modelos'] ?? [];
+        if (!is_array($models)) {
+            return [];
+        }
+
+        $upsert = $this->pdo->prepare(
+            'INSERT INTO fipe_models (brand_id, code, name) VALUES (:brand_id, :code, :name)
+             ON DUPLICATE KEY UPDATE name = VALUES(name)'
+        );
+        foreach ($models as $model) {
+            $code = trim((string) ($model['codigo'] ?? ''));
+            $name = trim((string) ($model['nome'] ?? ''));
+            if ($code !== '' && $name !== '') {
+                $upsert->execute([
+                    ':brand_id' => $brandId,
+                    ':code' => $code,
+                    ':name' => mb_substr($name, 0, 150),
+                ]);
+            }
+        }
+
+        $stmt->execute([':code' => $brandCode]);
         return $stmt->fetchAll();
     }
 
@@ -249,11 +290,45 @@ class FipeService
     /** Opções de marca para selects (code => name). */
     public function brandOptions(): array
     {
+        $rows = $this->pdo->query('SELECT code, name FROM fipe_brands ORDER BY name')->fetchAll();
+        if (!$rows) {
+            $this->syncBrandsFromApi();
+            $rows = $this->pdo->query('SELECT code, name FROM fipe_brands ORDER BY name')->fetchAll();
+        }
+
         $options = [];
-        foreach ($this->pdo->query('SELECT code, name FROM fipe_brands ORDER BY name')->fetchAll() as $row) {
+        foreach ($rows as $row) {
             $options[$row['code']] = $row['name'];
         }
         return $options;
+    }
+
+    private function syncBrandsFromApi(): void
+    {
+        $brands = $this->httpJson($this->baseUrl() . '/carros/marcas');
+        if (!$brands) {
+            return;
+        }
+
+        $upsert = $this->pdo->prepare(
+            'INSERT INTO fipe_brands (code, name) VALUES (:code, :name)
+             ON DUPLICATE KEY UPDATE name = VALUES(name)'
+        );
+        foreach ($brands as $brand) {
+            $code = trim((string) ($brand['codigo'] ?? ''));
+            $name = trim((string) ($brand['nome'] ?? ''));
+            if ($code !== '' && $name !== '') {
+                $upsert->execute([':code' => $code, ':name' => mb_substr($name, 0, 100)]);
+            }
+        }
+    }
+
+    private function brandId(string $brandCode): ?int
+    {
+        $stmt = $this->pdo->prepare('SELECT id FROM fipe_brands WHERE code = :code LIMIT 1');
+        $stmt->execute([':code' => $brandCode]);
+        $id = $stmt->fetchColumn();
+        return $id !== false ? (int) $id : null;
     }
 
     /**

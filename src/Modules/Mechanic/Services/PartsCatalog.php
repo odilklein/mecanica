@@ -266,6 +266,95 @@ class PartsCatalog
     }
 
     /**
+     * Busca um lote curto de peças populares e persiste os dados no catálogo
+     * local. O lote cabe em uma requisição HTTP da InfinityFree, que não oferece
+     * SSH nem cron no plano gratuito.
+     *
+     * @return array{products:int, failures:array<int, string>}
+     */
+    public function importStarterProducts(CanalDaPecaClient $client): array
+    {
+        $terms = [
+            'pastilha de freio',
+            'filtro de óleo',
+            'filtro de ar',
+            'pneu aro 14',
+            'amortecedor',
+        ];
+        $products = 0;
+        $failures = [];
+
+        foreach ($terms as $term) {
+            try {
+                $search = $client->search($term, [], 1);
+                $skus = is_array($search['skus'] ?? null) ? $search['skus'] : [];
+                $ids = array_values(array_filter(array_map(
+                    static fn ($sku): int => (int) ($sku['id'] ?? 0),
+                    $skus
+                )));
+                $prices = [];
+                if ($ids) {
+                    try {
+                        $prices = $client->prices($ids);
+                    } catch (\Throwable $e) {
+                        error_log('Parts import prices: ' . $e->getMessage());
+                    }
+                }
+
+                foreach ($skus as $sku) {
+                    $id = (int) ($sku['id'] ?? 0);
+                    if ($id <= 0) {
+                        continue;
+                    }
+                    $priceData = is_array($prices[$id] ?? null) ? $prices[$id] : [];
+                    $this->upsertProduct($sku, $priceData, $client);
+                    $products++;
+                }
+            } catch (\Throwable $e) {
+                error_log('Parts import [' . $term . ']: ' . $e->getMessage());
+                $failures[] = $term;
+            }
+        }
+
+        return ['products' => $products, 'failures' => $failures];
+    }
+
+    /** Insere as peças básicas usadas como referência quando o catálogo remoto está vazio. */
+    public function seedCommonParts(): int
+    {
+        $common = [
+            ['Pneu Aro 13', 'Pneus'],
+            ['Pneu Aro 14', 'Pneus'],
+            ['Pneu Aro 15', 'Pneus'],
+            ['Pneu Aro 16', 'Pneus'],
+            ['Pneu Aro 17', 'Pneus'],
+            ['Pneu 175/70 R14', 'Pneus'],
+            ['Pneu 175/65 R14', 'Pneus'],
+            ['Pneu 185/60 R15', 'Pneus'],
+            ['Pneu 185/65 R15', 'Pneus'],
+            ['Pneu 195/55 R16', 'Pneus'],
+            ['Pneu 205/55 R16', 'Pneus'],
+        ];
+        $exists = $this->pdo->prepare(
+            'SELECT id FROM parts WHERE name = ? AND brand IS NULL AND part_code IS NULL LIMIT 1'
+        );
+        $insert = $this->pdo->prepare(
+            "INSERT INTO parts (name, brand, part_code, category, price, source, is_active)
+             VALUES (?, NULL, NULL, ?, NULL, 'manual', 1)"
+        );
+
+        $added = 0;
+        foreach ($common as [$name, $category]) {
+            $exists->execute([$name]);
+            if (!$exists->fetchColumn()) {
+                $insert->execute([$name, $category]);
+                $added++;
+            }
+        }
+        return $added;
+    }
+
+    /**
      * Copia o catálogo bruto (cdp_products/cdp_offers) para a tabela
      * operacional `parts`, preservando preço de venda e dados comerciais.
      *

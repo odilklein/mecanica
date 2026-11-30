@@ -23,9 +23,11 @@ InfinityFree.
 | PHP | 8.4 (Apache com `mod_php`) |
 
 Credenciais de FTP, MySQL e do administrador ficam **apenas no `.env` do
-servidor** (fora do versionamento). O arquivo `.env` de produção é uma cópia do
-`.env.example` com `DB_*` apontando para o MySQL da InfinityFree e
-`SEED_ADMIN_PASSWORD` definida.
+servidor** (fora do versionamento). A conexão aceita tanto as variáveis `DB_*`
+quanto os nomes do painel da InfinityFree (`MySQL_Hostname`, `MySQL_Port`,
+`MySQL_Username`, `MySQL_Password`, `MySQL_Database_Name`). Se `DB_HOST` estiver
+vazio, o app usa o conjunto `MySQL_*` inteiro; não misture, por exemplo, a senha
+local `DB_PASS` com o host remoto. `SEED_ADMIN_PASSWORD` continua opcional.
 
 ## Estrutura no servidor
 
@@ -71,9 +73,10 @@ raiz fixa `SCRIPT_NAME = /index.php` antes de incluí-lo.
 
 1. Empacotar `src/`, `vendor/`, `bin/`, `public/` e a estrutura de `storage/`.
 2. Enviar por FTP para `torque-zenitec.page.gd/htdocs`.
-3. Criar o `.env` de produção.
+3. Criar o `.env` de produção com as credenciais `MySQL_*` do painel (ou com o conjunto `DB_*`).
 4. Rodar as migrations (não há SSH; ver abaixo).
 5. Enviar os arquivos de deploy (`index.php` da raiz e `.htaccess`).
+6. Entrar em **Peças → Sincronizar catálogo** para inserir o lote inicial no banco; a FIPE carrega marcas e modelos na primeira consulta.
 
 O FTP da InfinityFree recusa arquivos acima de ~10 MB. Para pacotes grandes,
 divida o `.tar.gz` em partes de 8 MB (`split -b 8000000`) e junte no servidor
@@ -152,7 +155,7 @@ verificação é ignorada e o login volta ao normal.
   `pdftotext`); imagens, texto/CSV e áudio continuam funcionando.
 - `upload_max_filesize` = 20 MB e `post_max_size` = 30 MB.
 - `max_execution_time` = 60 s: seeds longos podem precisar ser fatiados.
-- Sem cron: FIPE e catálogo de peças só sincronizam por ação manual.
+- Sem cron/SSH: a FIPE inicializa marcas e modelos sob demanda; **Peças → Sincronizar catálogo** importa um lote inicial curto para as tabelas locais e copia para `parts`. Para importar o catálogo completo, use `bin/import_parts.php` em um ambiente com CLI ligado ao mesmo banco.
 - Sessões ficam em `/php_sessions` (compartilhado do host), não em `storage/`.
 - A primeira visita passa por um desafio JavaScript (`aes.js`) da InfinityFree;
   navegadores resolvem sozinhos, `curl`/bots recebem a página do desafio.

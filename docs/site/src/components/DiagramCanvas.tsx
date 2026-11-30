@@ -19,6 +19,9 @@ import { useIsDark } from '@/lib/useTheme'
 import { nodeTypes } from './diagram-nodes'
 import { edgeTypes } from './MessageEdge'
 import { routeEdges } from '@/diagrams/routing'
+import { expandDiagramEdges, expandDiagramNodes } from '@/diagrams/layout'
+
+const MARGEM_ENQUADRAMENTO = 0.05
 
 export function DiagramCanvas({
   diagram,
@@ -29,13 +32,17 @@ export function DiagramCanvas({
   height: number | string
   className?: string
 }) {
-  const arestas = useMemo(() => routeEdges(diagram.nodes, diagram.edges), [diagram])
+  const nosDiagramados = useMemo(() => expandDiagramNodes(diagram.nodes), [diagram])
+  const arestas = useMemo(
+    () => routeEdges(nosDiagramados, expandDiagramEdges(diagram.edges)),
+    [diagram, nosDiagramados],
+  )
   const escuro = useIsDark()
   const containerRef = useRef<HTMLDivElement>(null)
   const [instancia, setInstancia] = useState<ReactFlowInstance<DiagramNode, DiagramEdge> | null>(null)
 
   // O React Flow controla posições, seleção e arraste localmente.
-  const [nodes, setNodes, onNodesChange] = useNodesState<DiagramNode>(diagram.nodes)
+  const [nodes, setNodes, onNodesChange] = useNodesState<DiagramNode>(nosDiagramados)
   const [edges, setEdges, onEdgesChange] = useEdgesState<DiagramEdge>(arestas)
 
   // Animações e detalhes.
@@ -47,22 +54,22 @@ export function DiagramCanvas({
 
   // Ao trocar de diagrama, recria o estado e reenquadra a visão.
   useEffect(() => {
-    setNodes(diagram.nodes)
-    setEdges(routeEdges(diagram.nodes, diagram.edges))
+    setNodes(nosDiagramados)
+    setEdges(arestas)
     setApontado(null)
     setFixado(null)
     setAnimado(diagram.edges.some((edge) => edge.animated))
     if (instancia) {
-      window.setTimeout(() => instancia.fitView({ padding: 0.16 }), 40)
+      window.setTimeout(() => instancia.fitView({ padding: MARGEM_ENQUADRAMENTO }), 40)
     }
-  }, [diagram, instancia, setEdges, setNodes])
+  }, [diagram, arestas, instancia, nosDiagramados, setEdges, setNodes])
 
   // Reenquadra quando o container muda de tamanho (fullscreen, modal, resize).
   useEffect(() => {
     const el = containerRef.current
     if (!el || !instancia) return
     const observador = new ResizeObserver(() => {
-      instancia.fitView({ padding: 0.16 })
+      instancia.fitView({ padding: MARGEM_ENQUADRAMENTO })
     })
     observador.observe(el)
     return () => observador.disconnect()
@@ -130,7 +137,7 @@ export function DiagramCanvas({
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           fitView
-          fitViewOptions={{ padding: 0.16 }}
+          fitViewOptions={{ padding: MARGEM_ENQUADRAMENTO }}
           minZoom={0.08}
           maxZoom={2.2}
           nodesConnectable={false}
@@ -160,7 +167,7 @@ export function DiagramCanvas({
           }}
           onInit={(novaInstancia) => {
             setInstancia(novaInstancia)
-            window.setTimeout(() => novaInstancia.fitView({ padding: 0.16 }), 40)
+            window.setTimeout(() => novaInstancia.fitView({ padding: MARGEM_ENQUADRAMENTO }), 40)
           }}
           style={{ background: 'transparent' }}
         >

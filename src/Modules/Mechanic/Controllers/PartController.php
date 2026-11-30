@@ -423,19 +423,26 @@ class PartController extends CrudController
 
         try {
             $catalog = new PartsCatalog($this->pdo);
+            $seeded = $catalog->seedCommonParts();
+            $import = $catalog->importStarterProducts(new \Modules\Mechanic\Services\CanalDaPecaClient());
             $result = $catalog->syncFromCatalog();
         } catch (\Throwable $e) {
             error_log('Parts sync: ' . $e->getMessage());
-            $this->session->flash('error', 'Não foi possível sincronizar o catálogo.');
+            $this->session->flash('error', 'Não foi possível sincronizar o catálogo. Verifique as migrations e a conexão com o banco.');
             return redirect('/parts');
         }
 
-        $this->session->flash('success', sprintf(
-            'Catálogo sincronizado: %d peça(s) atualizada(s), %d nova(s), %d classificada(s).',
+        $message = sprintf(
+            'Catálogo sincronizado: %d produto(s) consultado(s), %d peça(s) nova(s), %d atualizada(s), %d classificada(s).',
+            $import['products'],
+            $result['inserted'] + $seeded,
             $result['updated'],
-            $result['inserted'],
             $result['classified']
-        ));
+        );
+        if ($import['failures']) {
+            $message .= ' ' . count($import['failures']) . ' busca(s) externa(s) indisponível(is); tente novamente mais tarde.';
+        }
+        $this->session->flash('success', $message);
 
         return redirect('/parts');
     }

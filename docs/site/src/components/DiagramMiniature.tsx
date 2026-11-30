@@ -1,5 +1,6 @@
 import type { DiagramDefinition } from '@/diagrams/types'
 import { TONE_SVG } from '@/diagrams/types'
+import { expandDiagramEdges, expandDiagramNodes } from '@/diagrams/layout'
 
 function tamanho(node: DiagramDefinition['nodes'][number]) {
   return {
@@ -20,8 +21,10 @@ export function DiagramMiniature({
   diagram: DiagramDefinition
   className?: string
 }) {
+  const nosDiagramados = expandDiagramNodes(diagram.nodes)
+  const arestasDiagramadas = expandDiagramEdges(diagram.edges)
   const caixas = new Map(
-    diagram.nodes.map((n) => {
+    nosDiagramados.map((n) => {
       const { w, h } = tamanho(n)
       return [n.id, { x: n.position.x, y: n.position.y, w, h, tipo: n.type, tone: n.data.tone }]
     }),
@@ -52,7 +55,7 @@ export function DiagramMiniature({
         fill="var(--flow-canvas)"
       />
 
-      {diagram.edges.map((edge) => {
+      {arestasDiagramadas.map((edge) => {
         const s = caixas.get(edge.source)
         const t = caixas.get(edge.target)
         if (!s || !t) return null
@@ -76,7 +79,7 @@ export function DiagramMiniature({
         )
       })}
 
-      {diagram.nodes.map((node) => {
+      {nosDiagramados.map((node) => {
         const b = caixas.get(node.id)
         if (!b) return null
         const cor = TONE_SVG[(b.tone as keyof typeof TONE_SVG) ?? 'blue'] ?? TONE_SVG.blue

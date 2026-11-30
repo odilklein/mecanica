@@ -38,8 +38,24 @@ class Connection
      */
     public static function fromEnv(): PDO
     {
+        // O painel da InfinityFree fornece estes nomes. Se DB_HOST não foi
+        // definido, usa o conjunto MySQL_* inteiro para não misturar, por
+        // exemplo, o DB_PASS local com as credenciais remotas.
+        $dbHost = trim((string) env('DB_HOST', ''));
+        $mysqlHost = trim((string) env('MySQL_Hostname', ''));
+
+        if ($dbHost === '' && $mysqlHost !== '') {
+            return self::make([
+                'host' => $mysqlHost,
+                'port' => (string) env('MySQL_Port', '3306'),
+                'database' => (string) env('MySQL_Database_Name', 'mecanica'),
+                'username' => (string) env('MySQL_Username', 'root'),
+                'password' => (string) env('MySQL_Password', ''),
+            ]);
+        }
+
         return self::make([
-            'host' => (string) env('DB_HOST', 'localhost'),
+            'host' => $dbHost !== '' ? $dbHost : 'localhost',
             'port' => (string) env('DB_PORT', '3306'),
             'database' => (string) env('DB_NAME', 'mecanica'),
             'username' => (string) env('DB_USER', 'root'),
